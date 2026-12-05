@@ -1,0 +1,31 @@
+{
+  "id": "m01-caretaker",
+  "title": "A 70 mil anos-luz de casa",
+  "objectives": [
+    { "id": "briefing", "type": "dialogue", "target": "tuvok", "label": "Converse com Tuvok na ponte." },
+    { "id": "diagnostics", "type": "interact", "target": "engineering-terminal", "label": "Abra o diagnóstico no terminal de engenharia." },
+    { "id": "auxiliary", "type": "interact", "target": "eps-relay", "label": "Restaure o relé auxiliar no compartimento oeste." },
+    { "id": "deflector", "type": "interact", "target": "deflector", "label": "Sincronize o defletor no compartimento leste." },
+    { "id": "repair-voyager", "type": "interact", "target": "engineering-terminal", "label": "Confirme o reparo no terminal de engenharia." },
+    { "id": "investigate-array", "type": "visit", "target": "caretaker-array", "label": "Use o transporte da ponte para investigar a estação." },
+    { "id": "array-power", "type": "scan", "target": "array-conduit", "label": "Escaneie o conduto ativo na ala oeste da estação." },
+    { "id": "array-signal", "type": "scan", "target": "array-transponder", "label": "Rastreie o eco da tripulação no transponder da ala leste." },
+    { "id": "array-route", "type": "interact", "target": "array-console", "label": "Selecione a frequência da tripulação no console norte." },
+    { "id": "visit-ocampa", "type": "visit", "target": "ocampa-surface", "label": "Siga da estação para as coordenadas da superfície." },
+    { "id": "distress", "type": "scan", "target": "distress-beacon", "label": "Escaneie o sinal de socorro entre as rochas a leste." },
+    { "id": "rescue-kes", "type": "dialogue", "target": "kes", "label": "Encontre Kes no abrigo a noroeste." },
+    { "id": "ocampa-access", "type": "scan", "target": "ocampa-lock", "label": "Escaneie a fechadura da entrada subterrânea ao norte." },
+    { "id": "visit-city", "type": "visit", "target": "ocampa-city", "label": "Atravesse a entrada para a cidade subterrânea." },
+    { "id": "medical-route", "type": "dialogue", "target": "ocampa-medic", "label": "Peça ajuda à médica Ocampa no corredor oeste." },
+    { "id": "resonance", "type": "scan", "target": "medical-resonator", "label": "Escaneie o ressonador da ala médica a leste." },
+    { "id": "rescue-crew", "type": "interact", "target": "ocampa-medical-terminal", "label": "Abra a enfermaria para libertar Harry e B’Elanna." },
+    { "id": "defeat-kazon", "type": "battle", "target": "kazon-commander", "label": "Intercepte o comandante Kazon no corredor leste." },
+    { "id": "return-to-bridge", "type": "visit", "target": "voyager-bridge", "label": "Reúna a equipe na baliza de extração ao sul." },
+    { "id": "debrief", "type": "interact", "target": "captains-chair", "label": "Registre o relatório final na cadeira de comando." }
+  ],
+  "rewards": {
+    "xp": 500,
+    "items": { "medical-kit": 3 },
+    "flags": { "caretaker_destroyed": true, "maquis_integrated": true }
+  }
+}

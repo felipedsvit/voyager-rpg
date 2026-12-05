@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#090e18" />
+    <meta name="description" content="Uma aventura de RPG no Quadrante Delta." />
+    <title>Voyager — The Long Journey Home</title>
+  </head>
+  <body>
+    <main id="shell" class="shell">
+      <header class="masthead">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>STAR TREK <strong>VOYAGER</strong></span>
+        </div>
+        <span class="version">DEMONSTRAÇÃO <span>v0.1.0</span></span>
+      </header>
+
+      <section id="hud" class="hud" aria-label="Estado da missão" hidden>
+        <div class="location">
+          <span class="location-dot" aria-hidden="true"></span>
+          <span id="map-name"></span>
+        </div>
+        <div class="objective">
+          <span id="objective-text"></span>
+          <span id="bearing"></span>
+        </div>
+        <div class="hud-actions">
+          <button type="button" class="button compact" id="journal-button">Diário</button>
+          <button type="button" class="button compact" id="inventory-button">Equipe</button>
+          <button type="button" class="button compact" id="pause-button">Pausa</button>
+        </div>
+      </section>
+
+      <section id="stage" class="stage" aria-label="Voyager — Área de jogo">
+        <div id="game-container" tabindex="0" role="region" aria-label="Mapa de exploração" aria-describedby="controls" inert></div>
+        <section id="title-screen" class="title-screen" aria-labelledby="game-title">
+          <div class="title-copy">
+            <p class="eyebrow"><span aria-hidden="true"></span> CARETAKER · 2371</p>
+            <h1 id="game-title">VOYAGER</h1>
+            <p class="subtitle">The Long Journey Home</p>
+            <p class="premise">A 70 mil anos-luz de casa, a primeira missão é reunir a tripulação.</p>
+            <div class="title-actions">
+              <button type="button" id="new-game" class="button primary" disabled>Nova partida <span aria-hidden="true">→</span></button>
+              <button type="button" id="continue-game" class="button secondary" disabled>Continuar</button>
+            </div>
+            <button type="button" id="title-files" class="quiet" disabled>Arquivos de missão <span aria-hidden="true">↗</span></button>
+          </div>
+        </section>
+
+        <div id="context" class="context" hidden>
+          <button type="button" id="context-action" class="button context-action">
+            <kbd id="context-key">E</kbd><span id="context-label"></span>
+          </button>
+        </div>
+
+        <section id="battle-panel" class="battle-panel" aria-label="Comandos do combate" hidden></section>
+        <div id="battle-field-status" class="battle-field-status" hidden></div>
+
+        <div id="transition" class="transition" hidden>
+          <span id="transition-label"></span>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <p id="controls" class="controls" hidden>
+          <span><kbd>WASD</kbd> ou <kbd>↑↓←→</kbd> Mover</span>
+          <span><kbd>E</kbd> Interagir</span>
+          <span><kbd>Q</kbd> Tricorder</span>
+          <span><kbd>Esc</kbd> Pausa</span>
+        </p>
+        <p id="title-caption" class="title-caption">USS VOYAGER <span>·</span> QUADRANTE DELTA</p>
+        <output id="status" role="status"></output>
+      </footer>
+
+      <dialog id="panel" aria-labelledby="panel-title">
+        <p id="panel-kicker" class="eyebrow" hidden></p>
+        <h2 id="panel-title"></h2>
+        <div id="panel-body"></div>
+        <div id="panel-actions" class="panel-actions"></div>
+      </dialog>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
