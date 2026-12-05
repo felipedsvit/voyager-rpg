@@ -71,7 +71,7 @@ export const maps: Record<string, MapDefinition> = {
             ['Diagnóstico', 'Rede primária isolada. O transporte pode funcionar na alimentação auxiliar.'],
             ['Janeway', 'Primeiro, o relé no compartimento oeste. Depois, sincronizo o defletor no leste para filtrar a interferência.'],
           ] },
-          { type: 'interact', objective: 'repair-voyager', lines: [
+          { type: 'interact', objective: 'repair-voyager', checkpoint: true, lines: [
             ['Diagnóstico', 'Alimentação auxiliar estável. Defletor sincronizado. Plataforma sul novamente operacional.'],
             ['Janeway', 'Prenda a assinatura dos comunicadores ao feixe. Mesmo que a estação nos disperse, teremos como seguir os dois.'],
           ] },
@@ -145,7 +145,7 @@ export const maps: Record<string, MapDefinition> = {
       },
       'array-console': {
         name: 'Console de navegação', art: 0,
-        actions: [{ type: 'interact', objective: 'array-route', lines: [
+        actions: [{ type: 'interact', objective: 'array-route', checkpoint: true, lines: [
           ['Console de navegação', 'Coordenadas da superfície disponíveis quando uma portadora de rastreio for selecionada.'],
           ['Tuvok', 'Os registros do tricorder distinguem os comunicadores do feixe de energia.'],
         ], challenge: {
@@ -265,7 +265,7 @@ export const maps: Record<string, MapDefinition> = {
       },
       'ocampa-medical-terminal': {
         name: 'Terminal da enfermaria', art: 0,
-        actions: [{ type: 'interact', objective: 'rescue-crew', success: rescuedCrew, lines: [
+        actions: [{ type: 'interact', objective: 'rescue-crew', checkpoint: true, success: rescuedCrew, lines: [
           ['Terminal da enfermaria', 'Controle compartilhado por três circuitos. Selecione o circuito a isolar.'],
         ], challenge: {
           prompt: 'Qual circuito abre o campo da enfermaria sem afetar a cidade?',

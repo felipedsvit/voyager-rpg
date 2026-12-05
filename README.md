@@ -34,7 +34,7 @@ npm run build
 npm run test:e2e
 ```
 
-O último comando usa o Google Chrome instalado e a prévia do build do Vite. O build estático fica em `dist/`. O `wrangler.jsonc` aponta para esse diretório para uma publicação posterior no Cloudflare Workers Static Assets.
+O último comando usa o Google Chrome instalado e a prévia do build do Vite. O `wrangler.jsonc` serve `dist/` como Cloudflare Static Assets. O [roteiro de validação da v0.1.0](docs/release-v0.1.0.md) explica como testar o fluxo local e conferir o deploy do GitHub.
 
 ## Conteúdo e arquitetura
 

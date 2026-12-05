@@ -52,7 +52,7 @@ type IndividualOrder =
 export type BattleOrder = IndividualOrder | { type: 'combo' }
 export type BattleResult = 'ongoing' | 'victory' | 'defeat'
 export type BattleEvent =
-  | { type: 'damage' | 'heal'; actor: string; target: string; amount: number }
+  | { type: 'damage' | 'heal'; actor: string; target: string; targetId: string; amount: number; hp: number }
   | { type: 'defend' | 'skill' | 'combo'; actor: string; label: string }
 
 export class BattleEngine {
@@ -137,7 +137,7 @@ export class BattleEngine {
         this.kits -= 1
         const amount = Math.min(24, target.stats.hp - target.hp)
         target.hp += amount
-        events.push({ type: 'heal', actor: actor.name, target: target.name, amount })
+        events.push({ type: 'heal', actor: actor.name, target: target.name, targetId: target.id, amount, hp: target.hp })
       } else if (order.type === 'skill') {
         this.executeSkill(actor, order.targetId, events)
       } else {
@@ -158,7 +158,7 @@ export class BattleEngine {
     const amount = Math.min(target.hp, Math.max(1, Math.floor(base * (target.guarding ? 0.5 : 1))))
     actor.boost = 1
     target.hp -= amount
-    events.push({ type: 'damage', actor: actor.name, target: target.name, amount })
+    events.push({ type: 'damage', actor: actor.name, target: target.name, targetId: target.id, amount, hp: target.hp })
   }
 
   private executeSkill(actor: Combatant, targetId: string | undefined, events: BattleEvent[]) {

@@ -6,6 +6,7 @@ import { saveRecordSchema } from '../content/campaign'
 export const manualSlots = ['manual-1', 'manual-2', 'manual-3'] as const
 export const slots = ['auto', ...manualSlots] as const
 export type SaveSlot = (typeof slots)[number]
+const storageTimeout = 2_000
 
 interface Database extends DBSchema {
   saves: { key: SaveSlot; value: SaveRecord }
@@ -29,32 +30,74 @@ export function parseSave(contents: string): SaveRecord {
   return parsed.data
 }
 
+function finishTransaction<T>(work: Promise<T>, abort: () => void): Promise<T> {
+  let deadline: ReturnType<typeof setTimeout>
+  const timeout = new Promise<never>((_, reject) => {
+    deadline = setTimeout(() => {
+      try {
+        abort()
+      } catch {
+        // A transação pode já ter terminado enquanto o evento de conclusão aguarda.
+      }
+      reject(new Error('O armazenamento local demorou para responder.'))
+    }, storageTimeout)
+  })
+  return Promise.race([work, timeout]).finally(() => clearTimeout(deadline))
+}
+
 export class SaveRepository {
   private database?: Promise<IDBPDatabase<Database>>
   private lastWrite: Promise<unknown> = Promise.resolve()
 
   private open() {
-    this.database ??= openDB<Database>('voyager-rpg', 1, {
-      upgrade(database) {
-        database.createObjectStore('saves')
-      },
-      blocking: (_current, _requested, event) => {
-        if (event.target instanceof IDBDatabase) event.target.close()
-        this.database = undefined
-      },
-      terminated: () => { this.database = undefined },
-    }).catch(error => {
-      this.database = undefined
-      throw error
+    if (this.database) return this.database
+
+    const opening = new Promise<IDBPDatabase<Database>>((resolve, reject) => {
+      let expired = false
+      const fail = (error: unknown) => {
+        expired = true
+        clearTimeout(deadline)
+        reject(error)
+      }
+      const deadline = setTimeout(() => fail(new Error('O armazenamento local demorou para abrir.')), storageTimeout)
+      const forgetConnection = () => {
+        if (this.database === opening) this.database = undefined
+      }
+      try {
+        void openDB<Database>('voyager-rpg', 1, {
+          upgrade(database, _old, _next, transaction) {
+            if (expired) transaction.abort()
+            else database.createObjectStore('saves')
+          },
+          blocked: () => fail(new Error('O armazenamento local está bloqueado por outra conexão.')),
+          blocking: (_current, _requested, event) => {
+            if (event.target instanceof IDBDatabase) event.target.close()
+            forgetConnection()
+          },
+          terminated: forgetConnection,
+        }).then(database => {
+          clearTimeout(deadline)
+          if (expired) database.close()
+          else resolve(database)
+        }, fail)
+      } catch (error) {
+        fail(error)
+      }
     })
-    return this.database
+    this.database = opening
+    void opening.catch(() => {
+      if (this.database === opening) this.database = undefined
+    })
+    return opening
   }
 
   async list(): Promise<SlotInfo[]> {
     const database = await this.open()
     const transaction = database.transaction('saves', 'readonly')
-    const values = await Promise.all(slots.map(id => transaction.store.get(id)))
-    await transaction.done
+    const [values] = await finishTransaction(
+      Promise.all([Promise.all(slots.map(id => transaction.store.get(id))), transaction.done]),
+      () => transaction.abort(),
+    )
     return slots.map((id, index) => {
       const value = values[index]
       if (value === undefined) return { id }
@@ -64,10 +107,15 @@ export class SaveRepository {
   }
 
   write(id: SaveSlot, state: GameState) {
-    const record = saveRecordSchema.parse({ savedAt: new Date().toISOString(), state })
+    const snapshot = saveRecordSchema.parse({ savedAt: new Date().toISOString(), state }).state
     const write = this.lastWrite.then(async () => {
       const database = await this.open()
-      await database.put('saves', record, id)
+      const record = { savedAt: new Date().toISOString(), state: snapshot }
+      const transaction = database.transaction('saves', 'readwrite')
+      await finishTransaction(
+        Promise.all([transaction.store.put(record, id), transaction.done]),
+        () => transaction.abort(),
+      )
       return record
     })
     this.lastWrite = write.catch(() => undefined)

@@ -10,9 +10,13 @@ async function attack(page: Page) {
   await page.getByRole('button', { name: 'Confirmar alvo', exact: true }).click()
 }
 
-test('joga Caretaker do briefing ao relatório, com a missão preservada após recarregar', async ({ page }) => {
+test('joga Caretaker do briefing ao relatório, com a missão preservada após recarregar', async ({ page, baseURL }) => {
   const browserErrors: string[] = []
   page.on('pageerror', error => browserErrors.push(error.message))
+  const origin = new URL(baseURL!).origin
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin
+    ? route.continue()
+    : route.abort())
   await page.goto('/')
   await page.getByRole('button', { name: 'Nova partida' }).click()
   await expect(page.locator('#map-name')).toHaveText('Ponte da Voyager')
@@ -64,6 +68,10 @@ test('joga Caretaker do briefing ao relatório, com a missão preservada após r
   await talk(page, city, 'ocampa-medical-terminal', 1)
   await page.getByRole('button', { name: 'Gamma', exact: true }).click()
   await advanceDialogue(page, 3)
+  await expect(page.getByRole('status')).toHaveText('Progresso salvo automaticamente.')
+  await page.reload()
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+  await expect(page.locator('#objective-text')).toContainText('Intercepte o comandante Kazon')
   await talk(page, city, 'kazon-commander', 3)
 
   for (let turn = 0; turn < 3; turn++) {
@@ -79,7 +87,12 @@ test('joga Caretaker do briefing ao relatório, com a missão preservada após r
     await page.getByRole('button', { name: 'Executar rodada', exact: true }).click()
   }
   await expect(won).toBeVisible()
-  await page.getByRole('button', { name: 'Voltar à exploração' }).click()
+  await expect(page.getByRole('status')).toHaveText('Progresso salvo automaticamente.')
+  await page.reload()
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+  await expect(page.locator('#objective-text')).toContainText('baliza de extração')
+  await expect(viewport).toHaveAttribute('data-cell', cell(pointPosition(city, 'kazon-commander')))
+  await expect(page.getByRole('button', { name: 'Comandante Kazon' })).toHaveCount(0)
 
   await travel(page, city, 'evac-beacon', 'Ponte da Voyager')
   await talk(page, bridge, 'captains-chair', 5)
@@ -132,9 +145,17 @@ test('permite exportar, protege contra importação inválida e reinicia o comba
 
   await page.keyboard.press('e')
   await advanceDialogue(page, 3)
+  const defend = page.getByRole('button', { name: 'Defender', exact: true })
+  await defend.click()
+  await defend.click()
+  await page.getByRole('button', { name: 'Executar rodada', exact: true }).click()
+  await page.getByRole('button', { name: 'Kit médico · 1', exact: true }).click()
+  await page.getByRole('button', { name: 'Confirmar alvo', exact: true }).click()
+  await defend.click()
+  await page.getByRole('button', { name: 'Executar rodada', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Kit médico · 0', exact: true })).toBeDisabled()
   const result = page.getByRole('heading', { name: 'Equipe incapacitada' })
-  for (let round = 0; round < 22; round++) {
-    const defend = page.getByRole('button', { name: 'Defender', exact: true })
+  for (let round = 0; round < 24; round++) {
     await expect(defend.or(result)).toBeVisible()
     if (await result.isVisible()) break
     await defend.click()
@@ -145,4 +166,42 @@ test('permite exportar, protege contra importação inválida e reinicia o comba
   await page.getByRole('button', { name: 'Tentar novamente' }).click()
   await expect(page.getByRole('heading', { name: 'Comandos de Janeway' })).toBeVisible()
   await expect(page.getByText('62 / 62 HP · 10 SP')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Kit médico · 1', exact: true })).toBeEnabled()
+})
+
+test('permite jogar e exportar o progresso com o IndexedDB indisponível', async ({ page }) => {
+  await page.addInitScript(() => {
+    indexedDB.open = () => { throw new DOMException('Armazenamento indisponível.', 'SecurityError') }
+  })
+  await page.goto('/')
+  await expect(page.getByRole('status')).toContainText('Os arquivos locais estão indisponíveis')
+  await page.getByRole('button', { name: 'Nova partida' }).click()
+  await expect(page.locator('#map-name')).toHaveText('Ponte da Voyager')
+  await expect(page.getByRole('status')).toContainText('Falha ao salvar')
+  await page.getByRole('button', { name: 'Pausa', exact: true }).click()
+  await page.getByRole('button', { name: 'Arquivos de missão' }).click()
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Exportar progresso atual' }).click()
+  const download = await downloading
+  const record = JSON.parse(await readFile((await download.path())!, 'utf8'))
+  expect(record.state.location).toEqual(startPosition)
+  expect(record.state.schemaVersion).toBe(1)
+})
+
+test('mantém o canvas em escala inteira e o HUD acessível ao redimensionar', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Nova partida' }).click()
+  await expect(page.locator('#map-name')).toHaveText('Ponte da Voyager')
+  const canvas = page.locator('#game-container canvas')
+  for (const viewport of [{ width: 1024, height: 600 }, { width: 1280, height: 720 }, { width: 1920, height: 1080 }]) {
+    await page.setViewportSize(viewport)
+    await expect.poll(async () => canvas.evaluate(element => {
+      const bounds = element.getBoundingClientRect()
+      return bounds.width % 320 === 0 && bounds.height % 180 === 0 && bounds.width > 0
+    })).toBe(true)
+    await expect(page.getByRole('button', { name: 'Equipe', exact: true })).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Equipe', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#game-container')).toBeFocused()
 })

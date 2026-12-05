@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import type { Position } from '../application/state'
 import { canWalk, maps, pointPosition } from '../content/campaign'
 import type { Site } from '../content/world'
-import type { BattleEngine } from '../domain/battle'
+import type { BattleEngine, BattleEvent } from '../domain/battle'
 
 const rows: Record<string, number> = {
   janeway: 0, tuvok: 1, kes: 2, medic: 3, kazon: 4, guard: 5, harry: 6, belanna: 7,
@@ -77,6 +77,14 @@ interface Landmark {
   sprite: Phaser.GameObjects.Sprite
   label: Phaser.GameObjects.Text
   marker: Phaser.GameObjects.Triangle
+  glow?: Phaser.GameObjects.Arc
+}
+
+const sceneTint: Record<string, number> = {
+  'voyager-bridge': 0x729bd8,
+  'caretaker-array': 0xc98ef2,
+  'ocampa-surface': 0xf3a461,
+  'ocampa-city': 0x63d5c6,
 }
 
 export class ExplorationScene extends Phaser.Scene {
@@ -112,6 +120,11 @@ export class ExplorationScene extends Phaser.Scene {
     obstacles.setCollisionByProperty({ collides: true })
     this.obstacleLayer = obstacles
 
+    const tint = sceneTint[this.position.mapId]
+    if (tint !== undefined) {
+      this.add.rectangle(0, 0, map.widthInPixels, map.heightInPixels, tint, .08).setOrigin(0).setDepth(1)
+    }
+
     for (const [id, site] of Object.entries(this.sites)) {
       const position = pointPosition(this.position.mapId, id)
       const x = position.x * 16 + 8
@@ -128,7 +141,10 @@ export class ExplorationScene extends Phaser.Scene {
       }).setOrigin(.5, 1).setDepth(2000).setVisible(false)
       const marker = this.add.triangle(x, y - 20, 0, 0, 10, 0, 5, 6, 0xf4b580)
         .setDepth(2001).setVisible(false)
-      this.landmarks.set(id, { position, sprite, label, marker })
+      const glow = typeof site.art === 'number' && [0, 2, 3].includes(site.art)
+        ? this.add.circle(x, y, 10, site.art === 2 ? 0x99aef8 : 0x84e1cf, .2).setDepth(y - 1)
+        : undefined
+      this.landmarks.set(id, { position, sprite, label, marker, glow })
     }
 
     const { x, y } = this.position
@@ -179,12 +195,13 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   mark({ target, hidden }: SiteMarker) {
-    for (const [id, { sprite, label, marker, position }] of this.landmarks) {
+    for (const [id, { sprite, label, marker, position, glow }] of this.landmarks) {
       const visible = !hidden.includes(id)
       const near = Math.abs(position.x - this.position.x) + Math.abs(position.y - this.position.y) <= 1
       sprite.setVisible(visible)
       marker.setVisible(visible && id === target)
-      label.setVisible(visible && (id === target || near))
+      glow?.setVisible(visible)
+      label.setVisible(visible && near)
     }
   }
 
@@ -224,22 +241,39 @@ export class BattleScene extends Phaser.Scene {
         .setScale(1.55)
       this.sprites.set(unit.id, sprite)
     })
+    this.syncVitals()
     this.hooks.battleEntered()
   }
 
-  showRound(previousHp: Record<string, number>) {
+  showImpact(event: BattleEvent) {
+    if (!('targetId' in event)) return
+    const sprite = this.sprites.get(event.targetId)
+    if (!sprite) return
+    const healing = event.type === 'heal'
+    sprite.setTint(healing ? 0x9fe5bc : 0xf78887)
+    const number = this.add.text(sprite.x, sprite.y - 17, (healing ? '+' : '−') + event.amount, {
+      fontFamily: 'monospace',
+      fontSize: '9px',
+      color: healing ? '#bfefcb' : '#ffd4b0',
+      stroke: '#172132',
+      strokeThickness: 2,
+    }).setOrigin(.5).setDepth(5)
+    this.tweens.add({
+      targets: sprite,
+      x: sprite.x + (healing ? 0 : sprite.flipX ? 2 : -2),
+      duration: 55,
+      yoyo: true,
+      onComplete: () => { sprite.clearTint(); sprite.setAlpha(event.hp > 0 ? 1 : .3) },
+    })
+    this.tweens.add({
+      targets: number, y: number.y - 6, alpha: 0, duration: 140,
+      onComplete: () => number.destroy(),
+    })
+  }
+
+  syncVitals() {
     for (const unit of [...this.battle.crew, ...this.battle.enemies]) {
-      const sprite = this.sprites.get(unit.id)
-      if (!sprite || previousHp[unit.id] === unit.hp) continue
-      sprite.setTint(previousHp[unit.id] > unit.hp ? 0xf78887 : 0x9fe5bc)
-      this.tweens.add({
-        targets: sprite,
-        alpha: unit.hp <= 0 ? .25 : 1,
-        y: sprite.y - (unit.hp <= 0 ? 1 : 3),
-        duration: 110,
-        yoyo: unit.hp > 0,
-        onComplete: () => sprite.clearTint(),
-      })
+      this.sprites.get(unit.id)?.setAlpha(unit.hp > 0 ? 1 : .3)
     }
   }
 }

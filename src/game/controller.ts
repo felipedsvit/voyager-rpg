@@ -8,6 +8,7 @@ import type { BattleEngine, BattleEvent, BattleOrder } from '../domain/battle'
 import { manualSlots, parseSave, SaveRepository } from '../infrastructure/saves'
 import type { SaveSlot, SlotInfo } from '../infrastructure/saves'
 import { button, element, View } from '../ui/view'
+import { frameSize, objectiveRoute } from './navigation'
 import { BattleScene, BootScene, ExplorationScene } from './scenes'
 import type { Direction, SceneHooks } from './scenes'
 
@@ -32,6 +33,8 @@ export class Controller {
   private readonly exploration: ExplorationScene
   private readonly battleScene: BattleScene
   private readonly held = new Map<string, Direction>()
+  private checkpointId = 0
+  private route?: { key: string; locate: ReturnType<typeof objectiveRoute> }
   private mode: Mode = 'loading'
   private session?: GameSession
   private slotInfo: SlotInfo[] = []
@@ -44,7 +47,6 @@ export class Controller {
   private round = 1
   private orders: BattleOrder[] = []
   private intent?: TargetIntent
-  private events: BattleEvent[] = []
 
   constructor() {
     const hooks: SceneHooks = {
@@ -52,28 +54,24 @@ export class Controller {
       entered: position => { void this.entered(position) },
       moved: position => this.moved(position),
       heldDirection: () => this.canMove() ? [...this.held.values()].at(-1) : undefined,
-      battleEntered: () => {
-        this.mode = 'battle'
-        this.view.showScreen('battle')
-        this.renderBattle()
-      },
+      battleEntered: () => { void this.enteredBattle() },
     }
     this.exploration = new ExplorationScene(hooks)
     this.battleScene = new BattleScene(hooks)
     this.game = new Phaser.Game({
       type: Phaser.AUTO,
       parent: this.view.viewport,
-      width: 320,
-      height: 180,
+      ...frameSize,
       backgroundColor: '#111b2b',
       render: { pixelArt: true, roundPixels: true },
-      scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+      scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, expandParent: false },
       input: { keyboard: false },
       audio: { noAudio: true },
       banner: false,
       scene: [new BootScene(hooks), this.exploration, this.battleScene],
     })
 
+    this.view.watchStage(() => { if (this.game.canvas) this.game.scale.refresh() })
     this.view.newGame.addEventListener('click', () => this.newAdventure())
     this.view.continueGame.addEventListener('click', () => {
       if (this.mode === 'title' && this.lastSave) this.load(this.lastSave)
@@ -193,7 +191,8 @@ export class Controller {
     const session = this.session!
     session.move(position)
     session.dispatch({ type: 'visit', target: position.mapId })
-    if (this.checkpointOnEntry) await this.autosave()
+    if (this.checkpointOnEntry) this.autosave()
+    await this.view.reveal()
     this.mode = 'exploration'
     this.view.showScreen('exploration')
     this.updateExploration()
@@ -244,12 +243,12 @@ export class Controller {
       const position = pointPosition(location.mapId, id)
       const distance = Math.abs(position.x - location.x) + Math.abs(position.y - location.y)
       return distance <= 1 ? [{ id, site, distance }] : []
-    }).sort((a, b) => a.distance - b.distance || Number(b.id === target) - Number(a.id === target))[0]
+    }).sort((a, b) => Number(b.id === target) - Number(a.id === target) || a.distance - b.distance)[0]
     this.near = nearby?.id
     const scan = nearby && this.siteAction(nearby.site)?.type === 'scan'
     this.view.showContext(nearby ? nearby.site.name : undefined, scan)
-    const bearing = target && Object.hasOwn(sites, target)
-      ? this.bearing(location, pointPosition(location.mapId, target))
+    const bearing = target && Object.hasOwn(sites, target) && !hidden.includes(target)
+      ? this.bearing(location, target, this.siteAction(sites[target])?.type === 'scan' ? 'Q' : 'E')
       : ''
     const label = objective?.label ?? (next
       ? 'Missão concluída. Aceite o novo briefing na ponte.'
@@ -258,14 +257,19 @@ export class Controller {
     this.view.viewport.dataset.cell = location.x + ',' + location.y
   }
 
-  private bearing(current: Position, target: Position) {
-    const dx = target.x - current.x
-    const dy = target.y - current.y
-    const distance = Math.abs(dx) + Math.abs(dy)
-    if (distance <= 1) return '· Próximo'
-    const vertical = dy < 0 ? 'N' : dy > 0 ? 'S' : ''
-    const horizontal = dx < 0 ? 'O' : dx > 0 ? 'L' : ''
-    return '· ' + vertical + horizontal + ' ' + distance + ' passos'
+  private bearing(current: Position, target: string, key: 'Q' | 'E') {
+    const position = pointPosition(current.mapId, target)
+    const cacheKey = current.mapId + '/' + target
+    if (this.route?.key !== cacheKey) {
+      const { width, height, layers } = maps[current.mapId].data
+      const obstacles = layers.find(layer => layer.name === 'Obstacles')?.data
+      if (!obstacles) return ''
+      this.route = { key: cacheKey, locate: objectiveRoute(width, height, obstacles, position) }
+    }
+    const route = this.route.locate(current)
+    if (!route) return ''
+    if (route.steps <= 1) return '· Ao alcance · ' + key
+    return '· ' + route.direction + ' · ' + route.steps + ' passos'
   }
 
   private activate(scanKey?: boolean) {
@@ -287,14 +291,14 @@ export class Controller {
     this.view.status()
     switch (action.type) {
       case 'travel':
-        void this.travel(pointPosition(action.mapId, action.entry ?? 'spawn'))
+        this.travel(pointPosition(action.mapId, action.entry ?? 'spawn'))
         break
       case 'battle':
         this.dialogue(action.lines, () => {
           const event: QuestEvent = action.advancesInteraction
             ? { type: 'interact', target: pointId }
             : { type: 'battle', target: action.encounterId }
-          void this.startBattle({ id: action.encounterId, event })
+          this.startBattle({ id: action.encounterId, event })
         })
         break
       case 'collect':
@@ -403,32 +407,37 @@ export class Controller {
     if (!advanced) return
     const session = this.session!
     const completed = !session.quest.current(session.state.campaign)
-    if (checkpoint || completed) void this.autosave()
+    if (checkpoint || completed) this.autosave()
     if (completed) this.showCompletion()
   }
 
-  private async travel(destination: Position) {
-    this.mode = 'transition'
-    this.view.transition('Iniciando transporte')
-    await this.autosave()
+  private travel(destination: Position) {
+    this.autosave()
     this.openMap(destination, true)
   }
 
-  private async startBattle(encounter: NonNullable<Controller['activeEncounter']>) {
+  private startBattle(encounter: NonNullable<Controller['activeEncounter']>) {
     this.mode = 'transition'
     this.dismiss()
     this.view.transition('Alerta tático')
-    await this.autosave()
+    this.autosave()
     this.activeEncounter = encounter
     const content = encounters[encounter.id]
     this.battle = this.session!.startBattle(content.definition)
     this.round = 1
     this.orders = []
     this.intent = undefined
-    this.events = []
     this.game.scene.stop('Exploration')
     this.game.scene.stop('Battle')
     this.game.scene.start('Battle', { battle: this.battle, background: content.background })
+  }
+
+  private async enteredBattle() {
+    this.view.startBattle(this.battle!)
+    await this.view.reveal()
+    this.mode = 'battle'
+    this.view.showScreen('battle')
+    this.renderBattle()
   }
 
   private battleButton(label: string, action: () => void, primary = false, disabled = false) {
@@ -440,7 +449,6 @@ export class Controller {
     const panel = this.view.battlePanel
     const actions = element('div', undefined, 'panel-actions')
     const kicker = element('p', 'RODADA ' + this.round, 'eyebrow')
-    this.view.battleStatus(battle, this.events)
     const heading = element('h2')
     const contents: HTMLElement[] = [kicker, heading]
 
@@ -450,7 +458,7 @@ export class Controller {
       contents.push(element('p', won
         ? encounters[this.activeEncounter!.id].victoryText
         : 'A equipe pode repetir o confronto a partir do ponto anterior ao combate.'))
-      if (!won) actions.append(this.battleButton('Tentar novamente', () => { void this.startBattle(this.activeEncounter!) }, true))
+      if (!won) actions.append(this.battleButton('Tentar novamente', () => this.startBattle(this.activeEncounter!), true))
       actions.append(this.battleButton(won ? 'Voltar à exploração' : 'Recuar para o corredor', () => {
         this.battle = undefined
         this.openMap(this.session!.state.location, false)
@@ -544,9 +552,9 @@ export class Controller {
     if (this.mode !== 'battle') return
     const battle = this.battle!
     this.mode = 'resolving'
-    const hp = Object.fromEntries([...battle.crew, ...battle.enemies].map(unit => [unit.id, unit.hp]))
+    let events: BattleEvent[]
     try {
-      this.events = battle.resolveRound(this.orders)
+      events = battle.resolveRound(this.orders)
     } catch (error) {
       this.mode = 'battle'
       this.orders = []
@@ -554,9 +562,19 @@ export class Controller {
       this.renderBattle()
       return
     }
-    this.battleScene.showRound(hp)
+
     this.renderBattle()
-    await new Promise(resolve => window.setTimeout(resolve, 290))
+    const reducedMotion = this.view.reducedMotion
+    for (const event of events) {
+      this.view.recordBattleEvent(event)
+      if (!reducedMotion) {
+        this.battleScene.showImpact(event)
+        await new Promise(resolve => window.setTimeout(resolve, event.type === 'damage' || event.type === 'heal' ? 140 : 90))
+      }
+      if ('targetId' in event) this.view.battleHp(event.targetId, event.hp)
+    }
+    this.battleScene.syncVitals()
+    this.view.syncBattleVitals(battle)
 
     if (battle.result === 'ongoing') {
       this.round += 1
@@ -565,7 +583,7 @@ export class Controller {
     } else {
       const encounter = this.activeEncounter!
       if (battle.result === 'victory') this.session!.recordVictory(encounters[encounter.id].definition, battle, encounter.event)
-      await this.autosave()
+      this.autosave()
       this.mode = 'battle-result'
     }
     this.renderBattle()
@@ -665,15 +683,20 @@ export class Controller {
         : [...this.slotInfo, { id, record }])
       return true
     } catch {
-      this.view.status('Falha ao salvar. A partida atual continua em memória.', true)
       return false
     }
   }
 
-  private async autosave() {
-    if (await this.writeFile('auto', this.session!.snapshot())) {
-      this.view.status('Progresso salvo automaticamente.')
-    }
+  private autosave() {
+    const session = this.session!
+    const id = ++this.checkpointId
+    this.view.status('Salvando progresso…')
+    void this.writeFile('auto', session.snapshot()).then(saved => {
+      if (id !== this.checkpointId || session !== this.session) return
+      this.view.status(saved
+        ? 'Progresso salvo automaticamente.'
+        : 'Falha ao salvar. Você pode exportar o progresso em Arquivos de missão.', !saved)
+    })
   }
 
   private async refreshFiles() {
@@ -717,10 +740,17 @@ export class Controller {
       row.append(actions)
       body.push(row)
     }
-    this.view.panel({ title: 'Arquivos de missão', body, actions: [button('Fechar', () => this.dismiss(), 'primary')] })
+    const controls = [button('Fechar', () => this.dismiss(), 'primary')]
+    if (this.session) {
+      controls.push(button('Exportar progresso atual', () => this.exportFile('atual', {
+        savedAt: new Date().toISOString(),
+        state: this.session!.snapshot(),
+      })))
+    }
+    this.view.panel({ title: 'Arquivos de missão', body, actions: controls })
   }
 
-  private exportFile(id: SaveSlot, record: SaveRecord) {
+  private exportFile(id: SaveSlot | 'atual', record: SaveRecord) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: 'application/json' }))
     const link = element('a')
     link.href = url
@@ -780,6 +810,6 @@ export class Controller {
     const saved = await this.writeFile(id, state)
     this.saving = false
     this.showFiles(saved ? undefined : 'Não foi possível gravar o arquivo. Tente novamente.')
-    if (saved) this.view.status(slotName(id) + ' salvo.')
+    this.view.status(saved ? slotName(id) + ' salvo.' : 'Falha ao salvar no navegador.', !saved)
   }
 }

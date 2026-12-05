@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#090e18" />
     <meta name="description" content="Uma aventura de RPG no Quadrante Delta." />
+    <link rel="icon" type="image/png" href="/voyager-icon.png" />
     <title>Voyager — The Long Journey Home</title>
   </head>
   <body>
@@ -56,7 +57,11 @@
         </div>
 
         <section id="battle-panel" class="battle-panel" aria-label="Comandos do combate" hidden></section>
-        <div id="battle-field-status" class="battle-field-status" hidden></div>
+        <div id="battle-field-status" class="battle-field-status" hidden>
+          <div id="enemy-vitals" class="vitals"></div>
+          <div id="combat-log" class="combat-log" role="log" tabindex="0" aria-label="Histórico do combate"></div>
+          <div id="crew-vitals" class="vitals"></div>
+        </div>
 
         <div id="transition" class="transition" hidden>
           <span id="transition-label"></span>

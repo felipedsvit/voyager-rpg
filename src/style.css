@@ -19,7 +19,7 @@
 body { margin: 0; min-width: 320px; min-height: 100svh; }
 button, input, select { font: inherit; }
 a { color: inherit; }
-button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible {
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, .combat-log:focus-visible {
   outline: 2px solid var(--teal);
   outline-offset: 3px;
 }
@@ -113,7 +113,7 @@ h1 {
   border: 1px solid var(--border);
   color: var(--ink);
   background: #243047;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 650;
   min-height: 38px;
   padding: 8px 13px;
@@ -139,14 +139,14 @@ h1 {
   border: 1px solid #283449;
   background: #111928;
   border-radius: 7px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .location { display: flex; gap: 8px; align-items: center; font-weight: 700; min-width: 140px; }
 .location-dot { width: 6px; height: 12px; border-radius: 3px; background: var(--teal); flex: 0 0 auto; }
 .objective { flex: 1; padding-left: 12px; border-left: 1px solid var(--border); color: #c7d1e4; }
-#bearing { color: var(--teal); white-space: nowrap; margin-left: 5px; font: 600 11px/1.4 ui-monospace, monospace; }
+#bearing { color: var(--teal); white-space: nowrap; margin-left: 5px; font: 600 13px/1.4 ui-monospace, monospace; }
 .hud-actions { display: flex; gap: 6px; }
-.button.compact { min-height: 34px; padding: 5px 8px; font-size: 12px; }
+.button.compact { min-height: 34px; padding: 5px 8px; font-size: 14px; }
 .footer { min-height: 35px; padding: 8px 2px 0; color: var(--muted); }
 .footer p { margin: 0; }
 .controls { display: flex; flex-wrap: wrap; gap: 6px 15px; font-size: 11px; }
@@ -156,7 +156,7 @@ kbd { font: 650 10px/1.5 ui-monospace, monospace; color: #d7def0; }
 #status[data-error] { color: var(--danger); }
 
 .context { position: absolute; z-index: 1; bottom: 4%; left: 50%; transform: translateX(-50%); }
-.context-action { display: flex; align-items: center; gap: 8px; white-space: nowrap; background: #111b2bf2; }
+.context-action { display: flex; align-items: center; gap: 8px; max-width: 90cqw; text-align: left; background: #111b2bf2; }
 .context-action kbd { color: #171d26; background: var(--teal); padding: 1px 6px; border-radius: 3px; }
 .transition { background: #101825; display: grid; place-items: center; z-index: 3; }
 .transition span { color: var(--teal); font: 650 13px/1.5 ui-monospace, monospace; letter-spacing: .12em; }
@@ -202,9 +202,9 @@ h2 { font-size: 22px; color: #f4eee9; margin: 0 0 12px; line-height: 1.2; }
   padding: clamp(9px, 1.8cqw, 20px);
 }
 .battle-panel h2 { font-size: clamp(14px, 2.2cqw, 21px); margin-bottom: 7px; }
-.battle-panel p { margin: 0 0 8px; color: #cad3e2; font-size: clamp(11px, 1.55cqw, 14px); }
+.battle-panel p { margin: 0 0 8px; color: #cad3e2; font-size: 14px; }
 .battle-panel .eyebrow { font-size: 10px; }
-.battle-panel .button { min-height: 32px; font-size: 12px; }
+.battle-panel .button { min-height: 34px; font-size: 14px; }
 .battle-panel .panel-actions { gap: 6px; margin-top: 9px; }
 .battle-panel select {
   color: var(--ink);
@@ -220,14 +220,14 @@ h2 { font-size: 22px; color: #f4eee9; margin: 0 0 12px; line-height: 1.2; }
   position: absolute; top: 4%; bottom: 4%; left: 2%; right: 44%; z-index: 1;
   pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; gap: 3px;
 }
-.vitals { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.vitals { display: flex; flex-wrap: wrap; gap: 4px 14px; flex-shrink: 0; }
 .unit-status {
   min-width: 95px;
   padding: 4px 7px;
   border-radius: 4px;
   background: #101928e8;
   color: #e8ecf5;
-  font: 600 clamp(9px, 1.2cqw, 12px)/1.35 ui-monospace, monospace;
+  font: 600 12px/1.35 ui-monospace, monospace;
 }
 .unit-status span { display: block; color: var(--teal); }
 .unit-status progress { display: block; width: 100%; height: 5px; accent-color: var(--teal); margin-top: 2px; }
@@ -235,11 +235,15 @@ h2 { font-size: 22px; color: #f4eee9; margin: 0 0 12px; line-height: 1.2; }
   align-self: flex-start;
   display: grid;
   gap: 3px;
+  min-height: 0;
+  max-height: 34%;
+  overflow: auto;
+  pointer-events: auto;
   padding: 6px 8px;
   color: #e6ecfa;
   background: #121b2bd9;
   border-radius: 4px;
-  font: 500 clamp(9px, 1.24cqw, 12px)/1.35 ui-monospace, monospace;
+  font: 500 12px/1.35 ui-monospace, monospace;
 }
 .combat-log:empty { display: none; }
 

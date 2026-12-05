@@ -60,7 +60,7 @@ describe('rodadas de combate', () => {
     expect(() => battle.resolveRound([kit, { type: 'kit', actorId: 'janeway', targetId: 'tuvok' }])).toThrow('Kits')
     battle.resolveRound(guard)
     const events = battle.resolveRound([guard[0], kit])
-    expect(events).toContainEqual({ type: 'heal', actor: 'Tuvok', target: 'Janeway', amount: 9 })
+    expect(events).toContainEqual({ type: 'heal', actor: 'Tuvok', target: 'Janeway', targetId: 'janeway', amount: 9, hp: 62 })
     expect(battle.kits).toBe(0)
   })
 
@@ -76,5 +76,45 @@ describe('rodadas de combate', () => {
     losing.resolveRound(guard)
     expect(losing.result).toBe('defeat')
     expect(() => losing.resolveRound(guard)).toThrow('já terminou')
+  })
+})
+
+describe('ritmo do encontro Kazon', () => {
+  it.each([0, 1])('permite vencer com Tactical Sweep no extremo de RNG %s', random => {
+    const session = new GameSession(mission, crew, combo, newGame(mission, crew, startPosition))
+    const battle = session.startBattle(kazonEncounter, () => random)
+    for (let round = 0; round < 3; round++) battle.resolveRound([{ type: 'combo' }])
+    expect(battle.result).toBe('ongoing')
+    battle.resolveRound([
+      { type: 'attack', actorId: 'janeway', targetId: 'kazon' },
+      { type: 'attack', actorId: 'tuvok', targetId: 'kazon' },
+    ])
+    expect(battle.result).toBe('victory')
+    expect(battle.kits).toBe(1)
+  })
+
+  it.each([0, 1])('permite vencer com habilidade, defesa e ataques no extremo de RNG %s', random => {
+    const session = new GameSession(mission, crew, combo, newGame(mission, crew, startPosition))
+    const battle = session.startBattle(kazonEncounter, () => random)
+    battle.resolveRound([
+      { type: 'skill', actorId: 'janeway' },
+      { type: 'skill', actorId: 'tuvok', targetId: 'guard' },
+    ])
+    expect(battle.enemies[1].hp).toBe(0)
+    battle.resolveRound([
+      { type: 'defend', actorId: 'janeway' },
+      { type: 'skill', actorId: 'tuvok', targetId: 'kazon' },
+    ])
+    battle.resolveRound([
+      { type: 'attack', actorId: 'janeway', targetId: 'kazon' },
+      { type: 'attack', actorId: 'tuvok', targetId: 'kazon' },
+    ])
+    expect(battle.result).toBe('ongoing')
+    battle.resolveRound([
+      { type: 'attack', actorId: 'janeway', targetId: 'kazon' },
+      { type: 'skill', actorId: 'tuvok', targetId: 'kazon' },
+    ])
+    expect(battle.result).toBe('victory')
+    expect(battle.kits).toBe(1)
   })
 })
